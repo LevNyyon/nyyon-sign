@@ -37,6 +37,8 @@ saved signature on the document and emails the client: run it only when they sai
   the team page asks for a new one (`mail_broken`). `SMTP_HOST` in `.dev.vars` points it at a test server, port 465, for local work.
 - The mailbox password is encrypted with `KEY`. `KEY` is the Worker's one secret, its copy is `.key`.
 - `wrangler.json` is the template. `deploy.json` is this install, written by `scripts/setup.mjs`, never in git.
+- The installer waits until the domain's own name server knows the new address before it opens it. Do not simplify that away: a computer that
+  asks too early remembers "not found" for half an hour.
 
 **Run it here**: copy `.dev.vars.example` to `.dev.vars`, `npm run dev`, open http://localhost:8828/start#key=local-key. It sends real email through
 the mailbox you connect. `npm run check` before every ship: the reminder clock, the words, the field finder. Ship with `npm run setup`.

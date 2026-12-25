@@ -5,6 +5,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import dns from 'node:dns/promises';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -92,9 +93,15 @@ const { out } = await must(['deploy', '-c', 'deploy.json', '--secrets-file', '.k
 const url = vars.URL || out.match(/https:\/\/[\w.-]+\.workers\.dev/)?.[0] || die(`Installed, but the address was not found:\n${out}`);
 if (!vars.URL) { cfg.vars = { URL: url }; save('deploy.json', cfg); }
 process.stdout.write(`Waiting for ${url} `);
+// asked too early, this computer would remember for half an hour that the address does not exist. So the domain's own name server is
+// asked first, which remembers nothing. Some networks do not let that through: then a short wait has to do
+const host = new URL(url).hostname, pause = s => new Promise(r => setTimeout(r, s * 1000));
+const own = await (async () => { for (let z = host.split('.').slice(1); z.length > 1; z = z.slice(1)) { const ns = await dns.resolveNs(z.join('.')).catch(() => []); if (ns.length) { const r = new dns.Resolver({ timeout: 3000, tries: 1 }); r.setServers(await dns.resolve4(ns[0])); return r; } } })().catch(() => null);
+if (!own) await pause(30);
+for (let i = 0; own && i < 40; i++) { const r = await own.resolve4(host).then(() => 'there', e => e.code); if (r === 'there') break; if (r === 'ETIMEOUT' || r === 'ECONNREFUSED') { await pause(30); break; } process.stdout.write('.'); await pause(2); }
 for (let i = 0; ; i++) {
   if (await fetch(`${url}/health`, { signal: AbortSignal.timeout(8000) }).then(r => r.ok, () => false)) break;
-  if (i > 60) die('It is installed, but the address does not answer yet. A new one can take a while. Then run: npm run setup -- --login');
+  if (i > 40) die('It is installed, but this computer does not see the address yet. A new one can take up to half an hour. Then run: npm run setup -- --login');
   process.stdout.write('.'); await new Promise(r => setTimeout(r, 3000));
 }
 console.log('ok');
